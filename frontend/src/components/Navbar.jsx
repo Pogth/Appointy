@@ -44,9 +44,9 @@ const Navbar = () => {
       <div className='flex items-center gap-4'>
 
         {/* ✅ Admin Panel Button - show only on home page  */}
-        {false && location.pathname === '/' && (
+        {import.meta.env.VITE_ADMIN_URL && location.pathname === '/' && (
           <button
-            onClick={() => window.open(`${process.env.VITE_ADMIN_URL}`, '_blank')}
+            onClick={() => window.open(import.meta.env.VITE_ADMIN_URL, '_blank')}
             className='bg-primary text-white text-xs px-4 py-2 rounded-full hover:bg-gray-700 hidden md:block'
           >
             Admin Panel

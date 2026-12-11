@@ -3,7 +3,7 @@ import appointmentModel from "../models/appointmentModel.js";
 import doctorModel from "../models/doctorModel.js";
 import bcrypt from "bcrypt";
 import validator from "validator";
-import { v2 as cloudinary } from "cloudinary";
+import uploadImage from "../config/uploadImage.js";
 import userModel from "../models/userModel.js"
 
 // API for admin login
@@ -47,8 +47,10 @@ const addDoctor = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const imageUpload = await cloudinary.uploader.upload(imageFile.path, { resource_type: "image" });
-    const imageUrl = imageUpload.secure_url;
+    if (!imageFile) {
+      return res.status(400).json({ success: false, message: "Doctor image is required" });
+    }
+    const imageUrl = await uploadImage(imageFile);
 
     const doctorData = {
       name,
@@ -81,8 +83,10 @@ const appointmentCancel = async (req, res) => {
 
         const { appointmentId } = req.body
         const appointmentData = await appointmentModel.findById(appointmentId)
+        if (!appointmentData) {
+            return res.json({ success: false, message: 'Appointment not found' })
+        }
 
-        
         await appointmentModel.findByIdAndUpdate(appointmentId, { cancelled: true })
 
         // releasing doctor slot 
@@ -92,7 +96,9 @@ const appointmentCancel = async (req, res) => {
 
         let slots_booked = doctorData.slots_booked
 
-        slots_booked[slotDate] = slots_booked[slotDate].filter(e => e !== slotTime)
+        if (slots_booked[slotDate]) {
+            slots_booked[slotDate] = slots_booked[slotDate].filter(e => e !== slotTime)
+        }
 
         await doctorModel.findByIdAndUpdate(docId, { slots_booked })
 

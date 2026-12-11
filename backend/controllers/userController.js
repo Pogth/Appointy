@@ -4,7 +4,7 @@ import userModel from "../models/userModel.js";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/appointmentModel.js";
 import jwt from "jsonwebtoken";
-import {v2 as cloudinary} from 'cloudinary'  
+import uploadImage from '../config/uploadImage.js'
 import razorpay from 'razorpay';
 
     
@@ -109,9 +109,7 @@ const updateProfile = async (req, res) => {
 
         if (imageFile) {
 
-            // upload image to cloudinary
-            const imageUpload = await cloudinary.uploader.upload(imageFile.path, { resource_type: "image" })
-            const imageURL = imageUpload.secure_url
+            const imageURL = await uploadImage(imageFile)
 
             await userModel.findByIdAndUpdate(userId, { image: imageURL })
         }
@@ -131,6 +129,13 @@ const bookAppointment = async (req, res) => {
 
         const { userId, docId, slotDate, slotTime } = req.body
         const docData = await doctorModel.findById(docId).select("-password")
+
+        if (!docData) {
+            return res.json({ success: false, message: 'Doctor not found' })
+        }
+        if (!slotDate || !slotTime) {
+            return res.json({ success: false, message: 'Please select a slot' })
+        }
 
         if (!docData.available) {
             return res.json({ success: false, message: 'Doctor Not Available' })
@@ -153,13 +158,13 @@ const bookAppointment = async (req, res) => {
 
         const userData = await userModel.findById(userId).select("-password")
 
-        delete docData.slots_booked
+        const { slots_booked: _omit, ...docInfo } = docData.toObject()
 
         const appointmentData = {
             userId,
             docId,
             userData,
-            docData,
+            docData: docInfo,
             amount: docData.fees,
             slotTime,
             slotDate,
@@ -189,7 +194,7 @@ const cancelAppointment = async (req, res) => {
         const appointmentData = await appointmentModel.findById(appointmentId)
 
         // verify appointment user 
-        if (appointmentData.userId !== userId) {
+        if (!appointmentData || appointmentData.userId !== userId) {
             return res.json({ success: false, message: 'Unauthorized action' })
         }
 
@@ -202,7 +207,9 @@ const cancelAppointment = async (req, res) => {
 
         let slots_booked = doctorData.slots_booked
 
-        slots_booked[slotDate] = slots_booked[slotDate].filter(e => e !== slotTime)
+        if (slots_booked[slotDate]) {
+            slots_booked[slotDate] = slots_booked[slotDate].filter(e => e !== slotTime)
+        }
 
         await doctorModel.findByIdAndUpdate(docId, { slots_booked })
 
@@ -229,31 +236,44 @@ const listAppointment = async (req, res) => {
     }
 }
 
-const razorpayInstance = new razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID,
-    key_secret: process.env.RAZORPAY_KEY_SECRET
-})
+// Created on first use so the server still starts when Razorpay keys are not configured.
+let razorpayInstance = null
+const getRazorpay = () => {
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) return null
+    if (!razorpayInstance) {
+        razorpayInstance = new razorpay({
+            key_id: process.env.RAZORPAY_KEY_ID,
+            key_secret: process.env.RAZORPAY_KEY_SECRET
+        })
+    }
+    return razorpayInstance
+}
 
 // API to make payment of appointment using razorpay
 const paymentRazorpay = async (req, res) => {
     try {
 
-        const { appointmentId } = req.body
+        const rp = getRazorpay()
+        if (!rp) {
+            return res.json({ success: false, message: 'Online payment is disabled in this demo' })
+        }
+
+        const { userId, appointmentId } = req.body
         const appointmentData = await appointmentModel.findById(appointmentId)
 
-        if (!appointmentData || appointmentData.cancelled) {
+        if (!appointmentData || appointmentData.cancelled || appointmentData.userId !== userId) {
             return res.json({ success: false, message: 'Appointment Cancelled or not found' })
         }
 
         // creating options for razorpay payment
         const options = {
             amount: appointmentData.amount * 100,
-            currency: process.env.CURRENCY,
+            currency: process.env.CURRENCY || 'INR',
             receipt: appointmentId,
         }
 
         // creation of an order
-        const order = await razorpayInstance.orders.create(options)
+        const order = await rp.orders.create(options)
 
         res.json({ success: true, order })
 
@@ -266,8 +286,12 @@ const paymentRazorpay = async (req, res) => {
 // API to verify payment of razorpay
 const verifyRazorpay = async (req, res) => {
     try {
+        const rp = getRazorpay()
+        if (!rp) {
+            return res.json({ success: false, message: 'Online payment is disabled in this demo' })
+        }
         const { razorpay_order_id } = req.body
-        const orderInfo = await razorpayInstance.orders.fetch(razorpay_order_id)
+        const orderInfo = await rp.orders.fetch(razorpay_order_id)
 
         if (orderInfo.status === 'paid') {
             await appointmentModel.findByIdAndUpdate(orderInfo.receipt, { payment: true })

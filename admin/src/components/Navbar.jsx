@@ -19,7 +19,7 @@ const Navbar = () => {
   }
 
   const goToUserPanel = () => {
-    window.location.href = `${process.env.VITE_WEB_URL}`
+    window.location.href = import.meta.env.VITE_WEB_URL || '/'
   }
 
   const isOnDashboard =

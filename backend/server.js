@@ -1,4 +1,6 @@
 import express from 'express'
+import mongoose from 'mongoose'
+import { fileURLToPath } from 'url'
 import cors from 'cors'
 import 'dotenv/config'
 import connectDB from './config/mongodb.js'
@@ -6,18 +8,20 @@ import connectCloudinary from './config/cloudinary.js'
 import adminRouter from './routes/adminRoute.js'
 import doctorRouter from './routes/doctorRoute.js'
 import userRouter from './routes/userRoute.js'
+import seedDemoData from './seed/seedDemo.js'
 
 // app config
 const app = express()
 const port = process.env.PORT || 4000
 
 // Connect to database (CALL THE FUNCTION)
-connectDB()
+connectDB().then(seedDemoData).catch(err => console.error('Seed failed:', err.message))
 connectCloudinary()
 
 // middlewares
 app.use(express.json())
 app.use(cors())
+app.use('/doctors', express.static(fileURLToPath(new URL('./public/doctors', import.meta.url))))
 
 // api endpoints
 app.use('/api/admin', adminRouter)

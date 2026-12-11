@@ -1,0 +1,60 @@
+# One-click deploy on Render (free plan): Dashboard -> New -> Blueprint -> pick this repo.
+# You will be asked for the values marked "sync: false".
+services:
+  - type: web
+    name: appointy-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /
+    envVars:
+      - key: MONGODB_URI          # MongoDB Atlas connection string
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL          # admin panel login
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SEED_DEMO_DATA       # adds 15 sample doctors + a demo patient to an empty database
+        value: "true"
+      - key: DEMO_PASSWORD        # password for the sample doctors and demo patient (8+ chars)
+        sync: false
+
+  - type: web
+    name: appointy
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_BACKEND_URL
+        fromService: { type: web, name: appointy-api, property: host }
+      - key: VITE_ADMIN_URL
+        fromService: { type: web, name: appointy-admin, property: host }
+      - key: VITE_CURRENCY
+        value: "$"
+
+  - type: web
+    name: appointy-admin
+    runtime: static
+    rootDir: admin
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_BACKEND_URL
+        fromService: { type: web, name: appointy-api, property: host }
+      - key: VITE_WEB_URL
+        fromService: { type: web, name: appointy, property: host }
+      - key: VITE_CURRENCY
+        value: "$"

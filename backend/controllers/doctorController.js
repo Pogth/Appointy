@@ -90,7 +90,8 @@ const doctorList = async (req, res) => {
 // Toggle doctor's availability
   const changeAvailability = async (req, res) => {
   try {
-    const { docId } = req.body;
+    // Doctors (authDoctor sets req.user) may only toggle themselves; admins pass docId in the body.
+    const docId = req.user ? req.user.id : req.body.docId;
 
     if (!docId) {
       return res.status(400).json({ success: false, message: "Doctor ID missing" });

@@ -54,9 +54,9 @@ const MyAppointments = () => {
 
   }
 
-  const initPay = (order) => {
+  const initPay = (order, keyId) => {
     const options = {
-      key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+      key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
       amount: order.amount,
       currency: order.currency,
       name: 'Appointment Payment',
@@ -88,7 +88,7 @@ const MyAppointments = () => {
     try {
       const { data } = await axios.post(backendUrl + '/api/user/payment-razorpay', { appointmentId }, { headers: { token } })
       if (data.success) {
-        initPay(data.order)
+        initPay(data.order, data.keyId)
       } else {
         toast.error(data.message)
       }

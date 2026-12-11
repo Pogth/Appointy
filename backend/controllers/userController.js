@@ -275,7 +275,8 @@ const paymentRazorpay = async (req, res) => {
         // creation of an order
         const order = await rp.orders.create(options)
 
-        res.json({ success: true, order })
+        // key_id is public (Razorpay checkout needs it in the browser); sending it means the site needs no separate setting
+        res.json({ success: true, order, keyId: process.env.RAZORPAY_KEY_ID })
 
     } catch (error) {
         console.log(error)
